@@ -1,9 +1,37 @@
 import numpy as np
 from PyQt5.QtGui import QImage, QColor
 from ultralytics import SAM
+import os
+# if using Apple MPS, fall back to CPU for unsupported ops
+os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
+import torch
+# import matplotlib.pyplot as plt
+# from PIL import Image
+from sam2.build_sam import build_sam2
+from sam2.sam2_image_predictor import SAM2ImagePredictor
+import hydra
+from hydra.core.global_hydra import GlobalHydra
+import os
+
+GlobalHydra.instance().clear()
+hydra.initialize(config_path="../configs")
 
 class SAMUtils:
+    @hydra.main(config_name="sam2.1_hiera_b+.yaml", version_base=None)
     def __init__(self):
+        if torch.cuda.is_available():
+            device = torch.device("cuda")
+        elif torch.backends.mps.is_available():
+            device = torch.device("mps")
+        else:
+            device = torch.device("cpu")
+        print(f"using device: {device}")
+
+        self.sam2_checkpoint = "sam2.1_hiera_base_plus.pt"
+        self.model_cfg = "sam2.1_hiera_b+.yaml"
+        sam2_model = build_sam2(self.model_cfg, self.sam2_checkpoint, device=device)
+        self.predictor = SAM2ImagePredictor(sam2_model)
+
         self.sam_models = {
             "SAM 2 tiny": "sam2_t.pt",
             "SAM 2 small": "sam2_s.pt",
@@ -77,8 +105,32 @@ class SAMUtils:
     def apply_sam_prediction(self, image, bbox):
         try:
             image_np = self.qimage_to_numpy(image)
-            results = self.sam_model(image_np, bboxes=[bbox])
-            mask = results[0].masks.data[0].cpu().numpy()
+            # results = self.sam_model(image_np, bboxes=[bbox])
+            # mask = results[0].masks.data[0].cpu().numpy()
+
+
+            #SAM 2
+            self.predictor.set_image(image_np)
+            #Points are input to the model in (x,y) format and come with labels 1 (foreground point)
+            # or 0 (background point). Multiple points can be input; 
+            #here we use only one. The chosen point will be shown as a star on the image.
+            # input_point = np.array([[500, 375]])
+            # input_label = np.array([1])
+
+            input_box = np.array(bbox)
+            masks, scores, logits = self.predictor.predict(
+                point_coords=None,
+                point_labels=None,
+                box=input_box[None, :],
+                multimask_output=True,
+            )
+            sorted_ind = np.argsort(scores)[::-1]
+            masks = masks[sorted_ind]
+            scores = scores[sorted_ind]
+            logits = logits[sorted_ind]
+
+            mask = masks[0]
+            score =  scores[0]
 
             if mask is not None:
                 print(f"Mask shape: {mask.shape}, Mask sum: {mask.sum()}")
@@ -91,8 +143,13 @@ class SAMUtils:
 
                 prediction = {
                     "segmentation": contours[0],
-                    "score": float(results[0].boxes.conf[0])
+                    "score": score
                 }
+
+                # prediction = {
+                #     "segmentation": contours[0],
+                #     "score": float(results[0].boxes.conf[0])
+                # }
                 return prediction
             else:
                 print("Failed to generate mask")

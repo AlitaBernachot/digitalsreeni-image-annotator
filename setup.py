@@ -41,7 +41,8 @@ setup(
         "plotly==5.24.1",
         "shapely==2.0.6", 
         "pystackreg==0.2.8",
-        "pydicom==3.0.1"
+        "pydicom==3.0.1",
+        "sam2==1.1.0"
     ],
     entry_points={
         "console_scripts": [

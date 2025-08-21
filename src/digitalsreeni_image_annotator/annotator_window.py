@@ -160,6 +160,11 @@ class ImageAnnotator(QMainWindow):
         self.sam_magic_wand_button.setCheckable(True)
         self.sam_magic_wand_button.setEnabled(False)  # Initially disable the button
     
+        # Create sam_magic_point_button
+        self.sam_magic_point_button = QPushButton("Magic point")
+        self.sam_magic_point_button.setCheckable(True)
+        self.sam_magic_point_button.setEnabled(False)  # Initially disable the button
+    
         # Initialize tool group
         self.tool_group = QButtonGroup(self)
         self.tool_group.setExclusive(False)
@@ -182,6 +187,9 @@ class ImageAnnotator(QMainWindow):
     
         # Connect sam_magic_wand_button
         self.sam_magic_wand_button.clicked.connect(self.toggle_tool)
+    
+        # Connect sam_magic_point_button
+        self.sam_magic_point_button.clicked.connect(self.toggle_tool)
         
         self.class_list.itemChanged.connect(self.toggle_class_visibility)
         
@@ -824,7 +832,20 @@ class ImageAnnotator(QMainWindow):
         # Update UI based on the current tool
         self.update_ui_for_current_tool()
             
-    def toggle_sam_assisted(self):
+    def toggle_sam_assisted_bbox(self):
+        if not self.current_sam_model:
+            QMessageBox.warning(self, "No SAM Model Selected", "Please pick a SAM model before using the SAM-Assisted tool.")
+            self.sam_magic_wand_button.setChecked(False)
+            return
+    
+        if self.sam_magic_wand_button.isChecked():
+            self.activate_sam_magic_wand()
+        else:
+            self.deactivate_sam_magic_wand()
+    
+        self.image_label.clear_temp_sam_prediction()  # Clear temporary prediction
+            
+    def toggle_sam_assisted_point(self):
         if not self.current_sam_model:
             QMessageBox.warning(self, "No SAM Model Selected", "Please pick a SAM model before using the SAM-Assisted tool.")
             self.sam_magic_wand_button.setChecked(False)
@@ -2154,12 +2175,21 @@ class ImageAnnotator(QMainWindow):
         # SAM-Assisted tools subsection
         sam_widget = QWidget()
         sam_layout = QVBoxLayout(sam_widget)
+        sam_layout_top = QHBoxLayout()
     
-        # SAM-Assisted button on top
-        self.sam_magic_wand_button = QPushButton("SAM-Assisted")
+        # SAM-Assisted bbox
+        self.sam_magic_wand_button = QPushButton("SAM-Assisted bbox")
         self.sam_magic_wand_button.setCheckable(True)
-        self.sam_magic_wand_button.clicked.connect(self.toggle_sam_assisted)
-        sam_layout.addWidget(self.sam_magic_wand_button)
+        self.sam_magic_wand_button.clicked.connect(self.toggle_sam_assisted_bbox)
+        sam_layout_top.addWidget(self.sam_magic_wand_button)
+
+        # SAM-Assisted bbox
+        self.sam_magic_point_button = QPushButton("SAM-Assisted point")
+        self.sam_magic_point_button.setCheckable(True)
+        self.sam_magic_point_button.clicked.connect(self.toggle_sam_assisted_point)
+        sam_layout_top.addWidget(self.sam_magic_point_button)
+
+        sam_layout.addLayout(sam_layout_top)
     
         # Add SAM model selector
         self.sam_model_selector = QComboBox()
@@ -2178,12 +2208,14 @@ class ImageAnnotator(QMainWindow):
         self.tool_group.addButton(self.paint_brush_button)
         self.tool_group.addButton(self.eraser_button)
         self.tool_group.addButton(self.sam_magic_wand_button)
+        self.tool_group.addButton(self.sam_magic_point_button)
     
         self.polygon_button.clicked.connect(self.toggle_tool)
         self.rectangle_button.clicked.connect(self.toggle_tool)
         self.paint_brush_button.clicked.connect(self.toggle_tool)
         self.eraser_button.clicked.connect(self.toggle_tool)
         self.sam_magic_wand_button.clicked.connect(self.toggle_tool)
+        self.sam_magic_point_button.clicked.connect(self.toggle_tool)
     
         # Annotations list subsection
         annotation_layout.addWidget(QLabel("Annotations"))
@@ -2530,7 +2562,9 @@ class ImageAnnotator(QMainWindow):
         self.polygon_button.setChecked(False)
         self.rectangle_button.setChecked(False)
         self.sam_magic_wand_button.setChecked(False)
-        self.sam_magic_wand_button.setEnabled(False)  # Disable the SAM-Assisted button
+        self.sam_magic_wand_button.setEnabled(False)  # Disable the SAM-Assisted bbox button
+        self.sam_magic_point_button.setChecked(False)
+        self.sam_magic_point_button.setEnabled(False)  # Disable the SAM-Assisted point button
         self.image_label.sam_magic_wand_active = False  # Deactivate SAM magic wand
     
         # Reset SAM-related attributes
@@ -3352,9 +3386,11 @@ class ImageAnnotator(QMainWindow):
         self.polygon_button.setChecked(self.image_label.current_tool == "polygon")
         self.rectangle_button.setChecked(self.image_label.current_tool == "rectangle")
         self.sam_magic_wand_button.setChecked(self.image_label.current_tool == "sam_magic_wand")
+        self.sam_magic_point_button.setChecked(self.image_label.current_tool == "sam_magic_point")
         
         # Enable/disable SAM button based on model availability
         self.sam_magic_wand_button.setEnabled(self.current_sam_model is not None)
+        self.sam_magic_point_button.setEnabled(self.current_sam_model is not None)
     
         # Disable all tools if no class is selected
         tools_enabled = self.current_class is not None and not self.current_class.startswith("Temp-")
